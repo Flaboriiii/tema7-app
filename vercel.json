@@ -11,7 +11,7 @@
       "src": "api/index.js",
       "use": "@vercel/node",
       "config": {
-        "includeFiles": ["public/dist/**", "views/**", "src/shared/**", "src/data/**", "node_modules/pg/**"]
+        "includeFiles": ["public/dist/**", "views/**", "src/shared/**","node_modules/pg/**"]
       }
     }
   ],

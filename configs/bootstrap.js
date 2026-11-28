@@ -10,14 +10,12 @@ import FileStore from 'session-file-store';
 import fs from 'fs';
 import crypto from 'crypto';
 
-// Una carpeta por tipo de usuario, como en la plantilla del curso:
+// Dos grupos de rutas, como en la plantilla del curso:
 //   website/ -> público general (sin sesión)
-//   student/ -> solo rol estudiante
-//   manager/ -> solo rol encargado de almacén
+//   admin/   -> áreas privadas: estudiante (/student) y encargado (/manager)
 import websiteRoutes from '../website/routes.js';
-import studentRoutes from '../student/routes.js';
-import managerRoutes from '../manager/routes.js';
-import { notFoundHandler, viewSession } from './middlewares.js';
+import adminRoutes from '../admin/configs/routes.js';
+import { notFoundHandler, viewSession, requiereDb } from './middlewares.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -126,10 +124,13 @@ export default function bootstrap(app) {
     app.use(express.static(publicPath));
   }
 
-  // Rutas por tipo de usuario
+  // Las APIs necesitan la base de datos (salvo las de diagnóstico)
+  app.use('/api/v1', (req, res, next) =>
+    ['/salud/db', '/sessions'].includes(req.path) ? next() : requiereDb(req, res, next));
+
+  // Rutas Web
   app.use('/', websiteRoutes);
-  app.use('/', studentRoutes);
-  app.use('/', managerRoutes);
+  app.use('/', adminRoutes);
 
   // Middleware 404
   app.use(notFoundHandler);

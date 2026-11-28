@@ -1,6 +1,8 @@
 // configs/middlewares.js
-// Filtros que se ejecutan antes de cada ruta: 404, sesión para las vistas y
-// protección por rol (soloStudent / soloManager).
+// Filtros que se ejecutan antes de cada ruta: 404, sesión para las vistas,
+// protección por rol de las vistas (soloStudent / soloManager) y de las APIs
+// (apiEstudiante / apiEncargado / apiLogueado) y base de datos (requiereDb).
+import { dbConfigurada } from './database.js'
 
 /**
  * Middleware para manejar errores 404
@@ -80,6 +82,37 @@ export function soloStudent(req, res, next) {
     })
 
   }
+  next()
+}
+
+// ---------- APIs (responden JSON en lugar de redirigir) ----------
+
+function jsonError(res, status, message) {
+  return res.status(status).json({ success: false, message, data: null, error: message, errors: {} })
+}
+
+// Sin base de datos configurada (.env) las APIs no pueden responder
+export function requiereDb(req, res, next) {
+  if (!dbConfigurada) {
+    return jsonError(res, 503, 'La base de datos no está configurada: completa el archivo .env (ver docs/supabase.md).')
+  }
+  next()
+}
+
+export function apiLogueado(req, res, next) {
+  if (!tieneSesion(req)) return jsonError(res, 401, 'Tu sesión terminó. Vuelve a iniciar sesión.')
+  next()
+}
+
+export function apiEstudiante(req, res, next) {
+  if (!tieneSesion(req)) return jsonError(res, 401, 'Tu sesión terminó. Vuelve a iniciar sesión.')
+  if (req.session.role !== 'student') return jsonError(res, 403, 'Esta acción es solo para estudiantes.')
+  next()
+}
+
+export function apiEncargado(req, res, next) {
+  if (!tieneSesion(req)) return jsonError(res, 401, 'Tu sesión terminó. Vuelve a iniciar sesión.')
+  if (req.session.role !== 'manager') return jsonError(res, 403, 'Esta acción es solo para el encargado del almacén.')
   next()
 }
 

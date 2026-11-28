@@ -1,45 +1,45 @@
 // website/repositories.js
-// Acceso a datos de las cuentas (HU-1).
+// Acceso a datos de las cuentas para el inicio de sesión y el registro (HU-1).
+// Usa el repositorio de usuarios (admin/repositories/usuarios_repositories.js);
+// las contraseñas están cifradas (configs/password.js).
 //
-// Entrega 1: las cuentas se leen de src/data/seed.json (los mismos usuarios
-// que usa el front), así hay una sola lista y no se desincronizan. Todas las
-// cuentas de prueba tienen la contraseña «123». Las que se crean con
-// «Crear cuenta» se agregan en memoria (se pierden al reiniciar el servidor).
-// En la Entrega 2 estas funciones consultarán la base de datos y el
-// controlador y el servicio no cambian.
-
-import { readFileSync } from 'fs';
-
-const seed = JSON.parse(
-  readFileSync(new URL('../src/data/seed.json', import.meta.url), 'utf8')
-);
-
 // Cada cuenta tiene:
-//  - username / password / role / blocked: lo que usa el login
+//  - username / role / blocked: lo que usa el login
 //  - user: los datos del perfil que reciben las vistas en window.USER (sin contraseña)
-function aCuenta(u) {
-  const { password, ...user } = u;
+
+import * as usuarios from '../admin/repositories/usuarios_repositories.js';
+import { transaccion } from '../admin/repositories/transaccion.js';
+import { cifrarPassword, verificarPassword } from '../configs/password.js';
+
+function aCuenta(user) {
   return {
-    username: u.correo.trim().toLowerCase(),
-    password,
-    role: u.rol === 'encargado' ? 'manager' : 'student',
-    blocked: u.estado === 'bloqueado',
+    username: user.correo,
+    role: user.rol === 'encargado' ? 'manager' : 'student',
+    blocked: user.estado === 'bloqueado',
     user
   };
 }
 
-const usuarios = seed.usuarios.map(aCuenta);
-
-export function buscarPorCredenciales(username, password) {
+export async function buscarPorCredenciales(username, password) {
   const correo = String(username || '').trim().toLowerCase();
-  return usuarios.find((u) => u.username == correo && u.password == password) || null;
+  const encontrado = await usuarios.buscarConPassword(correo);
+  if (!encontrado || !verificarPassword(password, encontrado.password)) return null;
+  return aCuenta(encontrado.usuario);
 }
 
-export function existeCorreo(correo) {
-  return usuarios.some((u) => u.username == correo);
+export async function existeCorreo(correo) {
+  return usuarios.existeCorreo(correo);
 }
 
-export function agregar(cuenta) {
-  usuarios.push(cuenta);
-  return cuenta;
+// cuenta = { username, password, user: { rol, nombres, apellidos, estado,
+//   carrera, ciclo (estudiante) | almacen, anexo (encargado) } }
+// El usuario y su estudiante o encargado se guardan juntos (transacción).
+export async function agregar(cuenta) {
+  const { user } = cuenta;
+  const id = await transaccion((t) => usuarios.crear({
+    ...user,
+    correo: cuenta.username,
+    passwordCifrada: cifrarPassword(cuenta.password)
+  }, t));
+  return aCuenta(await usuarios.buscarPorId(id));
 }

@@ -7,7 +7,7 @@ import {
   hasErrors
 } from '../src/shared/validators.js';
 import { usuarioParaVista } from '../configs/helpers.js';
-import * as repo from './repositories.js';
+import { dbConfigurada } from '../configs/database.js';
 import * as services from './services.js';
 
 // GET /public/* · sirve la app React pública; las subrutas las resuelve
@@ -30,7 +30,16 @@ export async function ingresar(req, res) {
   const { username, password, next } = req.body;
   const quiereJson = req.is('application/json');
 
-  const resultado = services.iniciarSesion(username, password);
+  let resultado;
+  try {
+    resultado = dbConfigurada
+      ? await services.iniciarSesion(username, password)
+      : { ok: false, status: 503, message: 'La base de datos no está configurada: completa el archivo .env (ver docs/supabase.md).' };
+  } catch (error) {
+    // Falla de la base de datos (sin conexión, credenciales de .env mal puestas…)
+    console.error('[ingresar]', error.message);
+    resultado = { ok: false, status: 500, message: 'No pudimos iniciar sesión. Inténtalo de nuevo en unos minutos.' };
+  }
 
   if (!resultado.ok) {
     if (quiereJson) {
@@ -52,6 +61,13 @@ export async function ingresar(req, res) {
   req.session.blocked = usuarioEncontrado.blocked;
   req.session.user = usuarioEncontrado.user;   // sin contraseña
 
+  // «Recordarme»: la sesión dura 30 días; si no, termina al cerrar el navegador
+  if (req.body.remember === true || req.body.remember === 'on') {
+    req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+  } else {
+    req.session.cookie.expires = false;
+  }
+
   // Solo se acepta un "next" interno y de la sección del propio rol
   const destino =
     typeof next === 'string' && next.startsWith('/' + role) && !next.startsWith('//')
@@ -71,7 +87,7 @@ export async function ingresar(req, res) {
 // POST /api/v1/usuarios · registro de estudiante o encargado (HU-1)
 // Repite las validaciones del formulario (no se confía en el cliente) y
 // agrega la cuenta a la lista. 201 creada · 400 datos inválidos · 409 correo repetido
-export function registrar(req, res) {
+export async function registrar(req, res) {
   const datos = req.body || {};
 
   if (datos.rol !== 'estudiante' && datos.rol !== 'encargado') {
@@ -86,41 +102,26 @@ export function registrar(req, res) {
     return res.status(400).json({ success: false, message: 'Datos inválidos.', data: null, errors });
   }
 
-  const correo = datos.correo.trim().toLowerCase();
-
-  if (repo.existeCorreo(correo)) {
-    return res.status(409).json({
+  try {
+    const resultado = await services.registrarCuenta(datos);
+    if (!resultado.ok) {
+      return res.status(resultado.status).json({
+        success: false,
+        message: resultado.message,
+        data: null,
+        errors: {}
+      });
+    }
+    return res.status(201).json({ success: true, message: 'Cuenta creada.', data: resultado.user });
+  } catch (error) {
+    console.error('[registrar]', error.message);
+    return res.status(500).json({
       success: false,
-      message: 'Ya existe una cuenta con el correo ' + correo + '.',
+      message: 'No pudimos crear la cuenta. Inténtalo de nuevo en unos minutos.',
       data: null,
       errors: {}
     });
   }
-
-  const base = {
-    id: datos.id,
-    rol: datos.rol,
-    nombres: datos.nombres.trim(),
-    apellidos: datos.apellidos.trim(),
-    correo
-  };
-
-  const user = datos.rol === 'estudiante'
-    ? { ...base, carrera: datos.carrera, ciclo: Number(datos.ciclo), codigo: '', celular: '',
-        estado: 'habilitado', deuda: 0, prestamoDeuda: null, prestamos: 0, retrasos: 0 }
-    : { ...base, almacen: datos.almacen, anexo: String(datos.anexo).trim(),
-        // El alta queda pendiente hasta que el jefe de laboratorio la apruebe
-        estado: 'pendiente' };
-
-  repo.agregar({
-    username: correo,
-    password: datos.password,
-    role: datos.rol === 'estudiante' ? 'student' : 'manager',
-    blocked: false,
-    user
-  });
-
-  return res.status(201).json({ success: true, message: 'Cuenta creada.', data: user });
 }
 
 // GET /logout-project · cierra la sesión y vuelve a la landing

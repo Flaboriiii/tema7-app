@@ -1,7 +1,11 @@
 # Contrato de datos — Tema 7 · Préstamo de equipos
 
-Estructura de las entidades compartidas entre historias. Los datos de prueba
-están en `src/data/seed.json`. Cambiar este contrato requiere acuerdo del grupo.
+Estructura de las entidades compartidas entre historias, tal como las entrega
+la API (ids con prefijo: `u3`, `e1`…). Los datos de prueba están en
+`src/data/seed.json` y se cargan en la base con `db/migrations/*_fill_*.sql`
+(se generan con `npm run db:seed-sql`); las tablas están en
+`db/migrations/20261128120000_create_schema.sql`. Cambiar este contrato
+requiere acuerdo del grupo.
 
 ## Usuario (`usuarios`) — dueño: HU-1
 
@@ -78,9 +82,10 @@ colección (retrasos = devoluciones tardías + préstamos vencidos sin devolver)
 
 `{ id, usuarioId, accion: 'bloqueo' | 'desbloqueo', motivo, detalle (10-300 caracteres), fecha (ISO local), encargado }`
 
-En la Entrega 1 el seed trae el registro inicial y los bloqueos nuevos solo
-viven en memoria (no se guardan). En la Entrega 2, al bloquear, HU-7 cambia `usuario.estado` a `bloqueado`; al desbloquear, a
-`con_deuda` si `deuda > 0` o a `habilitado`. No se puede bloquear a quien tiene
+Entrega 2: el bloqueo y el desbloqueo se guardan en la tabla `bloqueos` y
+cambian `usuarios.estado` a `bloqueado`; al desbloquear, a `con_deuda` si
+`deuda > 0` o a `habilitado` (`admin/services/usuarios_services.js`).
+(En la Entrega 1 los bloqueos nuevos solo vivían en memoria.) No se puede bloquear a quien tiene
 un préstamo `entregada` (primero se registra la devolución).
 
 ## Fecha de corte

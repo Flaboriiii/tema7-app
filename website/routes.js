@@ -37,4 +37,7 @@ router.get('/logout-project', controller.logoutProject);
 router.post('/api/v1/usuarios', controller.registrar);
 router.get('/api/v1/sessions', api.sessionInfo);
 
+// Estado de la conexión con la base de datos (Supabase)
+router.get('/api/v1/salud/db', api.estadoBaseDatos);
+
 export default router;
